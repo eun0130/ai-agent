@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MM-RAG Studio · 멀티모달 검색</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<aside id="side">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><i></i><i></i></span>
+    <div><b>MM-RAG Studio</b><small>로컬 멀티모달 검색</small></div>
+  </div>
+
+  <section class="dbs" aria-label="데이터베이스 현황">
+    <div class="db text"><span>Text DB</span><b id="db-text">–</b><small id="db-text-sub">청크 · 문장</small></div>
+    <div class="db image"><span>Image DB</span><b id="db-image">–</b><small id="db-image-sub">이미지 · 캡션</small></div>
+  </section>
+
+  <label id="drop" class="drop" tabindex="0">
+    <input id="file" type="file" accept=".pdf,image/*" multiple hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <b>자료 추가</b>
+    <small>PDF · 이미지를 끌어다 놓거나 클릭</small>
+  </label>
+  <input id="img-caption" class="caption-in" placeholder="이미지 설명(선택) — 단독 이미지 업로드 시 캡션으로 사용">
+
+  <div id="jobs"></div>
+
+  <div class="lib-head">
+    <h2>라이브러리</h2>
+    <button id="scope-all" class="link">전체 선택</button>
+  </div>
+  <ul id="library" class="library"></ul>
+
+  <footer class="engine">
+    <div><i id="dot-model" class="dot"></i>EmbeddingGemma 2 · CPU · float32</div>
+    <div><i id="dot-llm" class="dot"></i><span id="llm-label">생성 모델 확인 중</span></div>
+  </footer>
+</aside>
+
+<main id="main" class="empty">
+  <form id="ask" class="ask" autocomplete="off">
+    <div class="ask-box">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" placeholder="무엇을 찾을까요? 예) 솔더 보이드가 보이는 초음파 검사 이미지" aria-label="검색어">
+      <button id="go" class="primary" type="submit">검색</button>
+    </div>
+    <div class="opts">
+      <label class="chip t"><input type="checkbox" id="use-text" checked> 텍스트 DB</label>
+      <label class="chip i"><input type="checkbox" id="use-image" checked> 이미지 DB</label>
+      <label class="chip a"><input type="checkbox" id="use-answer" checked> AI 답변</label>
+      <span class="sep"></span>
+      <label class="num">텍스트 <select id="k-text"><option>3</option><option selected>5</option><option>8</option></select></label>
+      <label class="num">이미지 <select id="k-image"><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+      <span id="scope-note" class="scope-note"></span>
+    </div>
+    <div id="examples" class="examples"></div>
+  </form>
+
+  <div id="results" hidden>
+    <div id="meta" class="meta"></div>
+
+    <section id="answer" class="card answer" hidden></section>
+
+    <section class="block">
+      <header class="block-head"><h2><i class="sw i"></i>시각 근거 <small>Image DB</small></h2>
+        <span class="hint">시각 · 캡션 · 페이지 연결 신호를 융합하고 MMR로 중복 제거</span></header>
+      <div id="gallery" class="gallery"></div>
+    </section>
+
+    <section class="block">
+      <header class="block-head"><h2><i class="sw t"></i>텍스트 근거 <small>Text DB</small></h2>
+        <span class="hint">청크 벡터 · 문장 벡터 · BM25 키워드를 RRF로 융합</span></header>
+      <div id="texts" class="texts"></div>
+    </section>
+
+    <section id="report-box" class="card report-box">
+      <div class="report-cta">
+        <div>
+          <h2>보고서로 확장</h2>
+          <p>이 검색 결과를 요약 · 소제목 · 그림 · 출처를 갖춘 보고서로 정리합니다.</p>
+        </div>
+        <div class="cta-actions">
+          <label class="chip p"><input type="checkbox" id="want-pptx" checked> PowerPoint로도 만들기</label>
+          <button id="make-report" class="primary">보고서 생성</button>
+        </div>
+      </div>
+      <div id="report"></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="viewer">
+  <div class="viewer-head"><b id="viewer-title"></b><button id="viewer-close" aria-label="닫기">✕</button></div>
+  <div id="viewer-body" class="viewer-body"></div>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
