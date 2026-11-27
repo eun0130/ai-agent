@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B Track : AI Agent 설계</title>
+<link rel="icon" href="assets/icon.png">
+<style>
+:root{--fg:#37352f;--muted:#787774;--border:#e9e9e7;--bg:#fff;--code-bg:#f7f6f3;--link:#37352f}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5}
+.cover{height:30vh;max-height:280px;background:center/cover no-repeat}
+.page{max-width:900px;margin:0 auto;padding:0 96px 120px}
+.page-icon{width:78px;height:78px;margin-top:-42px;position:relative;border-radius:4px}
+h1.title{font-size:40px;font-weight:700;line-height:1.2;margin:16px 0 20px}
+.blk{margin:2px 0;padding:3px 2px;border-radius:4px;white-space:pre-wrap;word-break:break-word}
+h2.blk{font-size:1.5em;font-weight:600;margin-top:1.6em;margin-bottom:4px;line-height:1.3}
+h3.blk{font-size:1.25em;font-weight:600;margin-top:1.2em;margin-bottom:1px;line-height:1.3}
+h4.blk{font-size:1.05em;font-weight:600;margin-top:1em;margin-bottom:1px}
+p.blk{min-height:1.5em}
+a{color:inherit;text-decoration:underline;text-decoration-color:rgba(55,53,47,.4);text-underline-offset:2px}
+a:hover{text-decoration-color:currentColor}
+code{font-family:"SFMono-Regular",Menlo,Consolas,monospace;background:rgba(135,131,120,.15);color:#eb5757;border-radius:4px;padding:.2em .4em;font-size:85%}
+hr{border:0;border-top:1px solid var(--border);margin:14px 0}
+ul,ol{margin:2px 0;padding-left:1.7em}
+li{padding:3px 0}
+.indent{padding-left:1.6em}
+.callout{display:flex;gap:10px;padding:16px 16px 16px 12px;border-radius:4px;margin:6px 0}
+.callout .pg-icon{font-size:1.2em;line-height:1.4}
+.callout-body{flex:1;min-width:0;white-space:pre-wrap}
+.callout-body p.blk{margin:0;padding:1px 0}
+blockquote{margin:6px 0;padding:3px 14px;border-left:3px solid currentColor;font-size:1em}
+blockquote p.blk{margin:4px 0}
+.code{background:var(--code-bg);border-radius:4px;margin:6px 0;position:relative}
+.code-head{display:flex;justify-content:space-between;align-items:center;padding:8px 14px 0;font-size:12px;color:var(--muted)}
+.copy{font:inherit;font-size:12px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:4px;padding:2px 8px;cursor:pointer;opacity:0;transition:opacity .15s}
+.code:hover .copy,.copy:focus{opacity:1}
+pre{margin:0;padding:10px 16px 20px;overflow:auto}
+pre code{background:none;color:var(--fg);padding:0;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-all}
+figure.img{margin:10px auto;max-width:100%}
+figure.img img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:2px}
+figcaption{font-size:14px;color:var(--muted);padding:6px 2px 0}
+.file{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:4px;text-decoration:none;margin:4px 0}
+.file:hover{filter:brightness(.97)}
+.file-name{font-weight:500}
+.file-size{color:var(--muted);font-size:12px}
+.page-link{display:flex;align-items:center;gap:8px;padding:4px 4px;border-radius:4px;text-decoration:none;font-weight:500;margin:1px 0}
+.page-link span:last-child{border-bottom:1px solid rgba(55,53,47,.16)}
+.page-link:hover{background:rgba(55,53,47,.06)}
+.pg-icon{width:1.4em;text-align:center;flex:none}
+details.toggle-h>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:6px}
+details.toggle-h>summary::-webkit-details-marker{display:none}
+details.toggle-h>summary::before{content:"▶";font-size:.7em;color:var(--fg);transition:transform .15s;flex:none;transform:translateY(-2px)}
+details.toggle-h[open]>summary::before{transform:rotate(90deg)}
+details.toggle-h>summary>*{flex:1}
+.table-wrap{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;font-size:14px}
+th,td{border:1px solid var(--border);padding:7px 9px;vertical-align:top;text-align:left;white-space:pre-wrap}
+th{background:#f7f6f3;font-weight:600}
+/* Notion colors */
+.c-gray{color:#787774}.c-brown{color:#9f6b53}.c-orange{color:#d9730d}.c-yellow{color:#cb912f}.c-green{color:#448361}.c-blue{color:#337ea9}.c-purple{color:#9065b0}.c-pink{color:#c14c8a}.c-red{color:#d44c47}
+.c-gray-bg{background:#f1f1ef}.c-brown-bg{background:#f4eeee}.c-orange-bg{background:#fbecdd}.c-yellow-bg{background:#fbf3db}.c-green-bg{background:#edf3ec}.c-blue-bg{background:#e7f3f8}.c-purple-bg{background:rgba(244,240,247,.8)}.c-pink-bg{background:rgba(249,238,243,.8)}.c-red-bg{background:#fdebec}
+@media (max-width:760px){.page{padding:0 20px 80px}h1.title{font-size:30px}}
+</style>
+</head>
+<body>
+<div class="cover" style="background-image:url('assets/cover.jpg')"></div>
+<main class="page">
+<img class="page-icon" src="assets/icon.png" alt="">
+<h1 class="title">B Track : AI Agent 설계</h1>
+<h3 class="blk c-orange-bg">교안 링크 : <a href="https://b2bsparta.com/0827-686a" target="_blank" rel="noopener">https://b2bsparta.com/0827-686a</a></h3><hr><h2 class="blk c-blue-bg">📘 <strong>학습 목표</strong></h2><p class="blk ">☑️ Claude Code로 배부 앱의 구조를 파악하고 필요한 기능을 요청해 구현·수정할 수 있습니다.</p><p class="blk ">☑️ RAG의 문서 준비와 검색·답변 흐름을 설명하고, 단계별 결과를 확인해 개선할 수 있습니다.</p><p class="blk ">☑️ AI 에 도구를 제공하고 도구 선택의 판단 근거를 설명할 수 있습니다.</p><p class="blk ">☑️ 이벤트 판정 모델과 도구 기반 조사 Agent를 연결하고, 역할과 실행 조건을 나누어 구현할 수 있습니다.</p><p class="blk ">&nbsp;</p><h2 class="blk c-blue-bg">📘 <strong>교육 소개</strong></h2><p class="blk ">오늘 교육은 바이브코딩으로 진행합니다. 코드를 직접 작성하는 대신 자연어로 지시해 프로그램을 만들고 고치는 방식입니다. 그리고 다음 두 가지 AI 를 서로 다른 용도로 사용합니다. 하나는 개발 도구로, 다른 하나는 앱에 탑재할 AI 기능으로 사용합니다.</p><div class="callout c-blue-bg"><span class="pg-icon">⌨️</span><div class="callout-body"><div><strong>Claude Code — </strong>개발 도구입니다. 자연어 지시를 받아 코드를 작성하고 수정합니다. 구독 계정으로 로그인해 사용합니다.</div></div></div><div class="callout c-yellow-bg"><span class="pg-icon">✨</span><div class="callout-body"><div><strong>OpenAI GPT — </strong>앱에 탑재하는 AI 기능입니다. 채팅 응답, 임베딩과 답변 생성, 도구 선택과 실행 판단을 담당합니다. 교육에서 배부한 API Key 를 연동합니다.</div></div></div><figure class="img"><img src="assets/fig1.svg" alt="[그림 1] 두 AI 의 역할 구분. Claude Code 는 개발 환경에서 앱을 제작하고, OpenAI GPT 는 실행 환경에서 앱이 호출합니다." loading="lazy"><figcaption>[그림 1] 두 AI 의 역할 구분. Claude Code 는 개발 환경에서 앱을 제작하고, OpenAI GPT 는 실행 환경에서 앱이 호출합니다.</figcaption></figure><h3 class="blk ">금일 진행 프로젝트</h3><ul><li class="">1️⃣ <strong>RAG 앱: </strong>학습하지 않은 기술 문서를 AI 가 참조해 답하도록 만듭니다. </li><li class="">2️⃣ <strong>Agent 앱: </strong>Tool Calling 으로 AI 에 도구를 제공합니다.</li><li class="">3️⃣<strong> 캡스톤: </strong>각자 선정한 주제로 결과물을 완성하고, 앞의 세 프로젝트에서 다룬 내용을 적용합니다.</li></ul><figure class="img"><img src="assets/image.png" alt="image.png" loading="lazy"></figure><hr><h4 class="blk ">📋  실습자료 다운로드 및 준비</h4><p class="blk ">다음 파일을 저장하고, 압축해제 합니다.</p><a class="file c-yellow-bg" href="assets/samsung_ds_btrack.zip" download><span class="file-ic">📎</span><span class="file-name">samsung_ds_btrack.zip</span><span class="file-size">1.7 MiB</span></a><p class="blk ">압축해제 후, 다운로드 폴더에 아래 폴더가 생성되었는지 확인해주세요.</p><div class="code"><div class="code-head"><span>LLVM IR</span><button class="copy" type="button">복사</button></div><pre><code>C:\Users\사용자계정명\Downloads\samsung_ds_btrack
+├─agent-sim
+├─line-sim
+├─PDFs
+└─rag-sim</code></pre></div><h2 class="blk c-blue-bg">📘 <strong>강의 자료</strong></h2><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef514808d8b47c06bc0fb2a58" target="_blank" rel="noopener"><span class="pg-icon">1️⃣</span><span>AI Agent란? · Agent 구조와 Context Window</span></a><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef51480ee9d4be1347e869435" target="_blank" rel="noopener"><span class="pg-icon">2️⃣</span><span>naive RAG 완성 — 청크 크기와 검색 방식</span></a><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef51480d5bb41c1e79239bfa6" target="_blank" rel="noopener"><span class="pg-icon">3️⃣</span><span>Advanced RAG - 검색 성능 개선</span></a><hr><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef51480418d17e12908ebb950" target="_blank" rel="noopener"><span class="pg-icon">4️⃣</span><span>AI Agent · Tool Calling과 Context의 실행 흐름</span></a><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef51480418564e45723471ae3" target="_blank" rel="noopener"><span class="pg-icon">5️⃣</span><span>AI Agent · MCP로 RAG와 외부 도구 연결</span></a><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef514804e9434c11f57fdf343" target="_blank" rel="noopener"><span class="pg-icon">6️⃣</span><span>Multi-Agent: Decisions와 조사 Agent</span></a><hr><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef5148006a245fecc5d0709c1" target="_blank" rel="noopener"><span class="pg-icon">7️⃣</span><span>캡스톤 1: 기획과 제작</span></a><a class="page-link" href="https://teamsparta.notion.site/3f82dc3ef51480fbae6af39fd142414a" target="_blank" rel="noopener"><span class="pg-icon">8️⃣</span><span>캡스톤 2: 완성과 제출</span></a><hr><p class="blk ">&nbsp;</p><a class="page-link" href="https://teamsparta.notion.site/3dd2dc3ef51480f09d5bebc6310538df" target="_blank" rel="noopener"><span class="pg-icon">📑</span><span>Claude Code 명령어 사용법 모음</span></a><a class="page-link" href="https://teamsparta.notion.site/4012dc3ef51480e0b0c1dbdbe7b58bd0" target="_blank" rel="noopener"><span class="pg-icon">📄</span><span>강의 교안</span></a><h2 class="blk c-brown-bg">🛠️ Troubleshooting</h2><details class="toggle-h"><summary><h4 class="blk ">Claude Code 명령어 인식 오류 해결 방법 (Windows PowerShell)</h4></summary><div class="indent"><p class="blk ">PowerShell에서 Claude Code 설치 후 <code>claude</code> 명령어를 실행할 때 다음과 같은 <code>CommandNotFoundException</code> 오류가 발생하는 경우의 해결 절차입니다.</p><div class="callout c-gray-bg"><div class="callout-body"><p class="blk "><span class="c-red">claude : &#x27;claude&#x27; 용어가 cmdlet, 함수, 스크립트 파일 또는 실행할 수 있는 프로그램 이름으로 인식되지 않습니다. 이름이 정확한지 확인하고 경로가 포함된 경우 경로가 올바른지 검증한 다음 다시 시도하십시오.<br>위치 줄:1 문자:1</span></p><p class="blk "><span class="c-red">+ claude</span></p><p class="blk "><code>+ CategoryInfo : ObjectNotFound: (claude:String) [], CommandNotFoundException <br> + FullyQualifiedErrorId : CommandNotFoundException</code></p></div></div><p class="blk ">이는 컴퓨터의 환경 변수(PATH)에 Claude Code의 실행 파일 경로가 등록되지 않아 터미널이 프로그램을 찾지 못하는 상태입니다. 아래 절차에 따라 경로를 수동으로 등록해야 합니다.</p><h2 class="blk ">2. 해결 절차</h2><h3 class="blk ">1단계: 실행 파일 설치 경로 확인</h3><p class="blk ">PowerShell을 실행하고 아래 명령어를 입력하여 <code>claude.exe</code> 파일이 설치된 정확한 위치를 검색합니다.</p><div class="code"><div class="code-head"><span>PowerShell</span><button class="copy" type="button">복사</button></div><pre><code>Get-ChildItem -Path $env:APPDATA, $env:LOCALAPPDATA -Filter &quot;claude.exe&quot; -Recurse -ErrorAction SilentlyContinue | Select-Object FullName</code></pre></div><p class="blk "><strong>출력 결과 예시:</strong></p><div class="code"><div class="code-head"><span>PowerShell</span><button class="copy" type="button">복사</button></div><pre><code>C:\Users\사용자명\AppData\Local\Packages\Claude_pzs8sdgfd5c\LocalCache\Roaming\Claude\claude-code\2.1.247\claude.exe</code></pre></div><p class="blk ">출력된 전체 경로에서 마지막 파일명(<code>\claude.exe</code>)을 제외한 <strong>폴더 경로만</strong> 복사합니다.</p><h3 class="blk ">2단계: 환경 변수(Path) 추가</h3><p class="blk ">확인한 경로를 컴퓨터의 환경 변수에 등록합니다. 시스템 설정 창을 열 필요 없이, PowerShell에서 아래 스크립트를 사용하여 즉시 추가할 수 있습니다.</p><blockquote class=""><div>💡 <strong>주의:</strong> 첫 번째 줄의 <code>$claudePath</code> 값을 반드시 본인이 1단계에서 복사한 <strong>실제 폴더 경로</strong>로 변경한 후 실행하십시오.</div></blockquote><div class="code"><div class="code-head"><span>PowerShell</span><button class="copy" type="button">복사</button></div><pre><code># 1단계에서 확인한 본인의 폴더 경로로 입력합니다. (claude.exe 제외)
+$claudePath = &quot;C:\Users\본인사용자명\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude-code\2.1.247&quot;
+
+# 환경 변수 Path에 해당 경로를 추가합니다.
+$userPath = [Environment]::GetEnvironmentVariable(&quot;Path&quot;, &quot;User&quot;)
+[Environment]::SetEnvironmentVariable(&quot;Path&quot;, &quot;$userPath;$claudePath&quot;, &quot;User&quot;)</code></pre></div><h3 class="blk ">3단계: 적용 및 확인</h3><p class="blk ">환경 변수 변경 사항을 시스템에 반영하기 위해 터미널을 재시작해야 합니다.</p><ol><li class="">현재 열려있는 <strong>모든 PowerShell 창을 완전히 종료</strong>합니다.</li><li class="">PowerShell을 새로 실행합니다.</li><li class="">아래 명령어를 입력하여 정상적으로 실행되는지 확인합니다.</li></ol><div class="code"><div class="code-head"><span>Plain Text</span><button class="copy" type="button">복사</button></div><pre><code>claude --version</code></pre></div><blockquote class=""><div>📌 <strong>참고: 업데이트 시 경로 변경 주의</strong></div><p class="blk ">등록한 경로에는 <code>2.1.247</code>과 같은 특정 버전 숫자가 포함되어 있습니다. 향후 Claude Code의 메이저 업데이트가 진행되면 폴더명이 변경될 수 있습니다. 업데이트 후 다시 명령어를 인식하지 못하는 현상이 발생하면, 위 1~3단계 절차를 동일하게 수행하여 새 경로로 갱신하시기 바랍니다.</p></blockquote></div></details><a class="page-link" href="https://teamsparta.notion.site/3ce2dc3ef51480ef9aacd6b341c30904" target="_blank" rel="noopener"><span class="pg-icon">🤠</span><span>수업용 구글 계정</span></a><p class="blk ">&nbsp;</p><p class="blk ">&nbsp;</p><details class="toggle-h"><summary><h2 class="blk ">📌 <strong>시간표</strong></h2></summary><div class="indent"><div class="table-wrap"><table><colgroup><col style="width:121px"><col style="width:223px"><col style="width:356px"></colgroup><tr class=""><th>시간</th><th>모듈</th><th>핵심 내용</th></tr><tr class=""><td>08:30 ~ 09:30</td><td>1교시 · Claude Code와 RAG 시작</td><td>실습 준비·보안, RAG 구조 관찰</td></tr><tr class="c-yellow-bg"><td>09:30 ~ 09:40</td><td>Break</td><td></td></tr><tr class=""><td>09:40 ~ 10:40</td><td>2교시 · naive RAG 완성</td><td>임베딩 활용, 청킹, 검색(BM25·하이브리드) 개선</td></tr><tr class="c-yellow-bg"><td>10:40 ~ 10:50</td><td>Break</td><td></td></tr><tr class=""><td>10:50 ~ 11:50</td><td>3교시 · Advanced RAG</td><td>질의 재작성·재정렬, GraphRAG 소개</td></tr><tr class="c-orange-bg"><td>11:50 ~ 13:00</td><td>점심시간</td><td></td></tr><tr class=""><td>13:00 ~ 13:50</td><td>4교시 · Tool Calling</td><td>도구 추가, 지침 및 컨텍스트 수정, 가드레일</td></tr><tr class="c-yellow-bg"><td>13:50 ~ 14:00</td><td>Break</td><td></td></tr><tr class=""><td>14:00 ~ 14:50</td><td>5교시 · MCP</td><td>검색 API → Tool → MCP 서버 → agents-lab 연결</td></tr><tr class="c-yellow-bg"><td>14:50 ~ 15:00</td><td>Break</td><td></td></tr><tr class=""><td>15:00 ~ 15:50</td><td>6교시 · 생산라인 감시</td><td>Decisions 판정→ 조사 Agent의 멀티에이전트 설계</td></tr><tr class="c-yellow-bg"><td>16:50 ~ 17:00</td><td>Break</td><td></td></tr><tr class=""><td>16:10 ~ 17:10</td><td>7교시 · 캡스톤 1</td><td>주제 선정 및 개발 작업 진행</td></tr><tr class="c-yellow-bg"><td>17:10 ~ 17:10</td><td>Break</td><td></td></tr><tr class=""><td>17:10 ~ 17:30</td><td>8교시 · 캡스톤 2</td><td>결과 보고서 작성과 제출</td></tr></table></div><p class="blk ">&nbsp;</p><p class="blk ">&nbsp;</p></div></details><p class="blk ">&nbsp;</p><h2 class="blk c-purple-bg">📼 legacy</h2><details class="toggle-h"><summary><h3 class="blk ">수업자료 (~26. 10. 7)</h3></summary><div class="indent"><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef51480978daaf94cb2ca3300" target="_blank" rel="noopener"><span class="pg-icon">1️⃣</span><span>바이브코딩 첫 경험: 웹 앱을 만들고, LLM을 붙인다 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef514809f92fdd3d0a6f152ff" target="_blank" rel="noopener"><span class="pg-icon">2️⃣</span><span>RAG 1: AI에게 자료를 전달하는 구조 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef5148008844bf382618103f0" target="_blank" rel="noopener"><span class="pg-icon">3️⃣</span><span>RAG 2: 검색은 왜 실패하고 어떻게 고치는가 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef5148087bcfdffd1201b9930" target="_blank" rel="noopener"><span class="pg-icon">4️⃣</span><span>Tool Calling: AI는 무엇을 보고 도구를 고르는가 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef51480c6b7cdfb8d587d7ae4" target="_blank" rel="noopener"><span class="pg-icon">5️⃣</span><span>MCP: AI에게 도구를 할당하는 표준 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef5148083a3d8faa88c3b64e1" target="_blank" rel="noopener"><span class="pg-icon">6️⃣</span><span>Multi-Agent: Deep Research (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef51480659e21d240984d222d" target="_blank" rel="noopener"><span class="pg-icon">7️⃣</span><span>캡스톤 1: 기획과 제작 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef51480adb8f5d71408cd59e5" target="_blank" rel="noopener"><span class="pg-icon">8️⃣</span><span>캡스톤 2: 완성과 제출 (1)</span></a><a class="page-link" href="https://teamsparta.notion.site/3f22dc3ef51480acbf95f5126deec651" target="_blank" rel="noopener"><span class="pg-icon">📄</span><span>다이소 MCP 활용 AI Agent 구축 실습</span></a><p class="blk ">&nbsp;</p></div></details><h2 class="blk c-blue-bg">📘 교육 만족도 조사</h2><p class="blk c-yellow-bg"> <a href="https://teamsparta-survey.vercel.app/s/course/0d0a599c-f836-45ab-8ef0-113b1f9ad433" target="_blank" rel="noopener">https://teamsparta-survey.vercel.app/s/course/0d0a599c-f836-45ab-8ef0-113b1f9ad433</a> </p><figure class="img" style="width:433px"><img src="assets/qr.png" alt="qrcode_teamsparta-survey.vercel.app (1).png" loading="lazy"></figure><p class="blk ">&nbsp;</p><p class="blk ">&nbsp;</p><p class="blk ">&nbsp;</p><p class="blk ">&nbsp;</p>
+</main>
+<script>
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',()=>{
+  const t=b.closest('.code').querySelector('pre').innerText;
+  navigator.clipboard.writeText(t).then(()=>{b.textContent='복사됨';setTimeout(()=>b.textContent='복사',1200)});
+}));
+</script>
+</body>
+</html>
