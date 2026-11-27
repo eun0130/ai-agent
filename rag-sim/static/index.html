@@ -75,7 +75,7 @@
 
 <!-- ② 청킹 ------------------------------------------------------- -->
 <section id="p2" class="pane">
-  <h2>청킹 <span class="sub">뽑아낸 글을 조각으로 자릅니다. 자르는 기준은 세 가지입니다.</span></h2>
+  <h2>청킹 <span class="sub">뽑아낸 글을 조각으로 자릅니다. 자르는 기준은 네 가지입니다.</span></h2>
 
   <ol class="substeps">
     <li>자르는 기준을 고른다</li>
@@ -89,6 +89,7 @@
     <label><input type="radio" name="strategy" value="fixed" checked> 고정 길이</label>
     <label><input type="radio" name="strategy" value="structure"> 구조 경계</label>
     <label><input type="radio" name="strategy" value="paragraph"> 문단</label>
+    <label><input type="radio" name="strategy" value="semantic"> 의미 기반</label>
     <span class="sep"></span>
     <label>길이 <input type="number" id="size" value="500" min="100" max="2000" step="50"></label>
     <button id="btn-chunk" class="primary">미리보기</button>
@@ -96,6 +97,28 @@
   </div>
 
   <div id="chunk-summary" class="cards hidden"></div>
+
+  <figure id="sem-chart" class="sem hidden">
+    <figcaption>
+      <b>인접 문장 유사도</b>
+      <span class="hint">문장 n과 n+1을 각각 임베딩해 잰 코사인 유사도입니다. 기준선 이하로 떨어진 곳(주제가 바뀌는 곳)에서 자릅니다.
+        차트 위에 마우스를 올리거나, 차트를 선택한 뒤 ←/→ 키로 문장을 확인하세요.</span>
+    </figcaption>
+    <div class="sem-legend">
+      <span><i class="key-line"></i>인접 문장 유사도</span>
+      <span><i class="key-dash"></i><span id="sem-thr-label">기준선</span></span>
+      <span><i class="key-dot"></i>절단점</span>
+    </div>
+    <div class="sem-plot">
+      <svg id="sem-svg" role="img" tabindex="0"></svg>
+      <div id="sem-tip" class="sem-tip hidden"></div>
+    </div>
+    <details>
+      <summary>통계 보기</summary>
+      <table id="sem-table" class="sem-table"></table>
+    </details>
+  </figure>
+
   <div id="chunk-list" class="chunks"></div>
 </section>
 
@@ -154,13 +177,51 @@
     <input type="text" id="query" placeholder="질문을 입력하세요" autocomplete="off">
     <label>K <input type="number" id="k" value="5" min="1" max="20"></label>
     <label class="toggle"><input type="checkbox" id="gen"> 답변 생성</label>
+    <span class="sep"></span>
+    <span class="mode" role="radiogroup" aria-label="비교 방식">
+      <label title="벡터 검색 결과만 봅니다"><input type="radio" name="mode" value=""> 비교 없음</label>
+      <label title="LLM이 영문 가상 답변을 먼저 쓰고, 그 답변을 임베딩해 검색합니다">
+        <input type="radio" name="mode" value="hyde"> HyDE</label>
+      <label title="벡터 검색 후보를 Decisions API로 다시 정렬합니다">
+        <input type="radio" name="mode" value="rerank" checked> 리랭킹</label>
+    </span>
+    <label id="rr-wrap">리랭커
+      <select id="reranker">
+        <option value="decisions" selected>OpenAI Decisions</option>
+        <option value="jev">TypeSafe Jev</option>
+      </select>
+    </label>
+    <label id="cand-wrap">후보
+      <select id="candidates">
+        <option value="15">15</option><option value="20" selected>20</option>
+        <option value="25">25</option><option value="30">30</option>
+      </select>
+    </label>
     <button id="btn-search" class="primary">검색</button>
     <span id="search-msg" class="msg"></span>
   </div>
 
-  <div id="answer" class="answer hidden"></div>
-  <div id="query-vec" class="vec hidden"></div>
-  <div id="hits" class="chunks"></div>
+  <div id="compare" class="compare">
+    <div class="col">
+      <h3 class="col-head hidden" id="base-head"></h3>
+      <div id="answer" class="answer hidden"></div>
+      <div id="query-vec" class="vec hidden"></div>
+      <div id="hits" class="chunks"></div>
+    </div>
+    <div id="hyde-col" class="col hidden">
+      <h3 class="col-head">HyDE <span>LLM의 영문 가상 답변을 임베딩해 검색</span></h3>
+      <div id="hyde-doc" class="hyde-doc"></div>
+      <div id="hyde-answer" class="answer hidden"></div>
+      <div id="hyde-vec" class="vec hidden"></div>
+      <div id="hyde-hits" class="chunks"></div>
+    </div>
+    <div id="rr-col" class="col hidden">
+      <h3 class="col-head">리랭킹 결과 <span>Decisions API가 질문과 청크를 함께 읽고 판정한 관련도 순</span></h3>
+      <div id="rr-summary" class="hyde-doc"></div>
+      <div id="rr-answer" class="answer hidden"></div>
+      <div id="rr-hits" class="chunks"></div>
+    </div>
+  </div>
 </section>
 
 </main>

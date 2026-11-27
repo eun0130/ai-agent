@@ -33,7 +33,14 @@ PDF 자료는 별도로 준비합니다. 압축 파일에는 API 키, PDF, 벡�
 ## 화면과 데이터
 
 - 업로드 & 파싱: PDF에서 추출한 글자 수와 페이지별 원문을 확인합니다. 새 파일을 선택하면 이전 파싱·청킹 결과를 초기화합니다.
-- 청킹: 고정 길이·구조 경계·문단 중 전략을 선택하고 청크를 확인합니다.
+- 청킹: 고정 길이·구조 경계·문단·의미 기반 중 전략을 선택하고 청크를 확인합니다.
+  의미 기반은 문장을 임베딩해 인접 문장 유사도가 하위 20%인 곳에서 자르고, 유사도 변화를 라인 차트로 보여 줍니다.
+  이 전략은 청킹 단계에서도 임베딩 API를 호출합니다.
+- 검색 결과의 각 청크에서는 질문과 가장 가까운 문장(핵심 문장)이 노란색으로 표시됩니다.
+- 검색 탭의 비교 방식은 `비교 없음`·`HyDE`·`리랭킹`(기본) 중에서 고릅니다.
+  - HyDE: LLM이 영문 가상 답변을 먼저 쓰고, 그 답변을 임베딩해 다시 검색합니다. 왼쪽에 기존 방식, 오른쪽에 HyDE 결과와 답변이 나란히 표시되고, 양쪽 공통 청크에는 상대편 순위가 표시됩니다.
+  - 리랭킹: 벡터 검색으로 후보 15·20·25·30개(기본 20)를 꺼낸 뒤 OpenAI Decisions API(`gpt-6-luna`)가 질문과 청크를 함께 읽고 판정한 관련도 순으로 다시 정렬해 상위 K개를 근거로 씁니다. 왼쪽 20%에 벡터 후보와 리랭킹 후 순위가, 오른쪽 80%에 리랭킹 결과와 답변이 표시됩니다.
+  - 리랭커는 `OpenAI Decisions`(기본)와 `TypeSafe Jev` 중에서 고릅니다. Jev는 TypeSafe AI의 System One 모델로, `typesafe-sdk` 패키지와 `.env`의 `TYPESAFE_API_KEY`(https://console.typesafe.ai/keys 에서 발급, 현재 얼리 액세스)가 있어야 선택할 수 있습니다. 없으면 목록에 `사용 불가`로 표시됩니다.
 - 임베딩: 청크를 `text-embedding-3-small`의 1,536차원 벡터로 변환해 ChromaDB에 적재합니다. 문서명을 누르면 저장된 원문·메타데이터·벡터를 확인합니다.
 - 검색: 질문과 가까운 청크를 K개 검색합니다. `답변 생성`을 켜면 검색 근거를 사용해 `gpt-5.6-luna`가 답변을 생성합니다.
 
@@ -96,11 +103,23 @@ API 키는 채팅이나 코드에 붙여 넣지 않고 로컬 `.env`에만 설�
 - `POST /api/upload`: PDF 업로드·파싱
 - `POST /api/chunk`: 청킹
 - `POST /api/embed`: 임베딩·DB 적재
-- `POST /api/search`: 검색·선택적 답변 생성
+- `POST /api/search`: 검색·선택적 답변 생성 (`query`, `k`, `answer`, `mode`: `""`·`hyde`·`rerank`, `candidates`, `reranker`: `decisions`·`jev`)
 - `POST /api/vector`: 지정한 문서·청크의 벡터 앞부분 조회
 - `POST /api/store/document`: 문서별 DB 기록 조회 (`document`, 선택적 `offset`)
 - `POST /api/store/delete-document`: 문서별 DB 기록 삭제 (`document`)
 - `POST /api/reset`: 전체 DB 기록 삭제
+
+## AI Agent 도구 (MCP 서버)
+
+`mcp_server.py`는 벡터 검색 함수 `lab/retrieve.py`의 `search()`를 MCP 도구 `search_semiconductor_documents`로 제공합니다.
+이 도구는 적재된 반도체 기술 문서에서 질문과 가장 가까운 청크를 기본 3개, 최대 10개까지 문서명·쪽·청크 번호·유사도와 함께 돌려줍니다.
+`.env`의 `OPENAI_API_KEY`를 사용하며, DB는 읽기만 합니다. 실행 방식은 두 가지입니다.
+
+- 로컬 서버(Streamable HTTP): `run_mcp.bat`을 실행하거나 `python mcp_server.py --http`로 띄웁니다. 주소는 `http://127.0.0.1:8780/mcp`이고, 상태 확인은 `http://127.0.0.1:8780/health`에서 합니다.
+  `--port`로 포트를 바꿀 수 있습니다. 서버는 이 PC(127.0.0.1)에서만 접속을 받고, 로컬이 아닌 브라우저 Origin은 거절합니다.
+- stdio: Agent가 이 파일을 직접 실행합니다. 설정은 `{"command": "python", "args": ["<rag-sim 경로>/mcp_server.py"]}`입니다.
+
+agent-sim MCP 탭 목록에는 `반도체 문서 검색 (rag-sim 로컬 서버)`(HTTP)와 `반도체 문서 검색 (rag-sim)`(stdio)이 등록되어 있습니다.
 
 ## 실행이 안 될 때
 

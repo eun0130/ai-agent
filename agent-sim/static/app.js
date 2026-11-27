@@ -36,7 +36,7 @@ const percentText = (n) => n > 0 && n < 0.01 ? "<0.01" : n.toFixed(2);
 const contextParts = [
   ["instructions", "Instructions", "contextInstructions", "legendInstructions", "시스템 프롬프트 / 역할 지침"],
   ["tools", "Tools", "contextTools", "legendTools", "도구 name · description · parameters 명세 (연결된 MCP 포함)"],
-  ["context", "Context", "contextHistory", "legendContext", "이번 요청의 메시지 · 응답 · 도구 호출 · 실행 결과"],
+  ["context", "Context", "contextHistory", "legendContext", "현재 메모 전체 · 이번 요청의 메시지 · 응답 · 도구 호출 · 실행 결과"],
 ];
 function drawContext(c) {
   if (!c) return;
@@ -278,6 +278,11 @@ function draw() {
 async function refresh() {
   STATE = await get("/api/state");
   draw();
+  drawChatMemory(STATE.chat_turns);
+}
+
+function drawChatMemory(turns) {
+  $("chatMemory").textContent = turns ? `앞선 대화 ${turns}턴을 기억하고 있습니다.` : "";
 }
 
 /* ── 대화 ───────────────────────────────────────────── */
@@ -460,6 +465,7 @@ async function send() {
          API 호출 ${r.steps}회 · ${r.tokens}토큰</div>`;
       renderTrace(r.trace);
       drawContext(r.context_window);
+      drawChatMemory(r.chat_turns);
       STATE.notes = r.notes;
       drawNotes();
     }
@@ -946,6 +952,14 @@ $("resetPrompt").addEventListener("click", async () => {
 });
 $("resetTools").addEventListener("click", async () => {
   await post("/api/tools/reset", {});
+  refresh();
+});
+$("resetChat").addEventListener("click", async () => {
+  if ($("send").disabled) return;               // 처리 중에는 기록을 비우지 않는다
+  await post("/api/chat/reset", {});
+  $("answer").hidden = true;
+  $("calls").innerHTML = "";
+  renderTrace([]);
   refresh();
 });
 $("resetNotes").addEventListener("click", async () => {

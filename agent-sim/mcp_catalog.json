@@ -1,1 +1,23 @@
-{}
+{
+  "server_b4114941dc55dc3c": {
+    "label": "learn.microsoft.com",
+    "spec": {
+      "url": "https://learn.microsoft.com/api/mcp"
+    }
+  },
+  "rag_semiconductor": {
+    "label": "반도체 문서 검색 (rag-sim)",
+    "detail": "rag-sim 벡터 DB에 적재된 반도체 품질·신뢰성 문서를 벡터 검색합니다 (도구: search_semiconductor_documents)",
+    "spec": {
+      "command": "python",
+      "args": ["../rag-sim/mcp_server.py"]
+    }
+  },
+  "rag_semiconductor_http": {
+    "label": "반도체 문서 검색 (rag-sim 로컬 서버)",
+    "detail": "http://127.0.0.1:8780/mcp — rag-sim에서 run_mcp.bat(또는 python mcp_server.py --http)으로 먼저 띄워야 합니다",
+    "spec": {
+      "url": "http://127.0.0.1:8780/mcp"
+    }
+  }
+}

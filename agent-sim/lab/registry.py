@@ -47,10 +47,11 @@ def clear_overrides():
 
 def _builtin():
     from . import tools as builtin_tools
+    from . import weather
 
     edited = overrides()
     entries = []
-    for item in builtin_tools.TOOLS:
+    for item in builtin_tools.TOOLS + weather.TOOLS:
         func = item["function"]
         name = item["name"]
         entries.append({

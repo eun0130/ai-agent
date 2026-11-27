@@ -4,11 +4,13 @@
   fixed      길이만 기준으로 자른다. 문서 구조를 고려하지 않는다.
   structure  절 번호나 제목 줄을 경계로 삼는다. 구획이 뚜렷한 문서에 적합하다.
   paragraph  빈 줄로 나뉜 문단을 최소 단위로 삼는다. 문단 중간을 자르지 않는다.
+  semantic   문장을 임베딩해 인접 문장끼리 유사도를 잰다. 유사도가 하위 20%인
+             곳(주제가 바뀌는 곳)에서 자른다. 임베딩 API를 호출한다.
 """
 
 import re
 
-from . import config, parsing
+from . import config, keysent, llm, parsing
 
 # "2.2.1", "제10조", "Section 4", "4.1 Title" 같은 구획 시작 줄
 _HEADING = re.compile(
@@ -137,18 +139,119 @@ def chunk_paragraph(doc, size):
     return out
 
 
-_FN = {"fixed": chunk_fixed, "structure": chunk_structure, "paragraph": chunk_paragraph}
+def _percentile(values, pct):
+    """선형 보간 백분위수. pct=20이면 하위 20% 지점의 값."""
+    xs = sorted(values)
+    if not xs:
+        return 0.0
+    pos = (len(xs) - 1) * pct / 100.0
+    lo = int(pos)
+    hi = min(lo + 1, len(xs) - 1)
+    return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo)
 
 
-def chunk(doc, strategy, size=None):
+def _merge_fragments(text, spans, min_letters=8):
+    """글자(영문·숫자·한글)가 거의 없는 조각을 앞 문장에 붙인다.
+
+    목차의 점선(`. . . . 5`)은 문장 분리기에서 `.` 하나짜리 문장 수백 개가 된다.
+    똑같은 `.`끼리는 유사도가 1.0이라 차트와 절단점이 모두 왜곡된다.
+    """
+    out = []
+    for s, e in spans:
+        if out and sum(ch.isalnum() for ch in text[s:e]) < min_letters:
+            out[-1] = (out[-1][0], e)
+        else:
+            out.append((s, e))
+    return out
+
+
+def _sentence_vectors(doc, spans):
+    """문장 벡터. 같은 문서를 크기만 바꿔 다시 자를 때 API를 또 부르지 않도록 문서에 보관한다."""
+    cached = doc.get("_sentence_vectors")
+    if cached and cached[0] == spans:
+        return cached[1]
+    text = doc["text"]
+    print("의미 기반 청킹 — 문장 %d개 임베딩" % len(spans))
+    vecs = llm.embed_many([text[s:e] for s, e in spans],
+                          lambda done, total: print("  문장 임베딩 %d/%d" % (done, total)))
+    doc["_sentence_vectors"] = (spans, vecs)
+    return vecs
+
+
+def chunk_semantic(doc, size):
+    """→ (청크 목록, 차트용 정보)
+
+    1. 문장으로 나눠(글자가 거의 없는 조각은 앞 문장에 붙여) 임베딩한다.
+    2. 이웃한 두 문장의 코사인 유사도를 구한다. 문장 n개 → 유사도 n-1개.
+    3. 유사도 분포의 하위 20% 값을 기준선으로 삼고, 그 이하인 경계에서 자른다.
+    4. 길이 상한을 넘으면 문장 경계에서 한 번 더 자른다. 문장 하나가 상한을 넘으면 길이로 자른다.
+    """
+    pages, text = doc["pages"], doc["text"]
+    spans = _merge_fragments(text, keysent.split_sentences(text))
+    pct = config.SEMANTIC_CUT_PERCENTILE
+    if len(spans) < 2:
+        return chunk_fixed(doc, size), {"sims": [], "threshold": None, "percentile": pct,
+                                         "cuts": [], "size_cuts": 0, "sentences": []}
+
+    vecs = _sentence_vectors(doc, spans)
+    sims = [keysent._cosine(vecs[i], vecs[i + 1]) for i in range(len(vecs) - 1)]
+    threshold = _percentile(sims, pct)
+    cuts = {i for i, v in enumerate(sims) if v <= threshold}   # i와 i+1 사이에서 자른다
+
+    out, size_cuts = [], 0
+    g_start, g_end = spans[0]
+
+    def flush(s, e):
+        body = text[s:e]
+        pieces = _split_long(body, s, size) if len(body) > size else [(body, s)]
+        for piece, off in pieces:
+            if piece.strip():
+                out.append(_mk(piece, off, pages, len(out), "semantic"))
+
+    for i in range(1, len(spans)):
+        s, e = spans[i]
+        if i - 1 in cuts:
+            flush(g_start, g_end)
+            g_start, g_end = s, e
+        elif e - g_start > size:               # 이 문장까지 담으면 상한을 넘는다
+            flush(g_start, g_end)
+            size_cuts += 1
+            g_start, g_end = s, e
+        else:
+            g_end = e
+    flush(g_start, g_end)
+
+    info = {
+        "sims": [round(v, 4) for v in sims],
+        "threshold": round(threshold, 4),
+        "percentile": pct,
+        "cuts": sorted(cuts),
+        "size_cuts": size_cuts,
+        # 차트 툴팁에 보여 줄 문장 앞부분
+        "sentences": [" ".join(text[s:e].split())[:80] for s, e in spans],
+    }
+    return out, info
+
+
+_FN = {"fixed": chunk_fixed, "structure": chunk_structure, "paragraph": chunk_paragraph,
+       "semantic": chunk_semantic}
+
+
+def chunk_with_info(doc, strategy, size=None):
+    """→ (청크 목록, 전략별 부가 정보 또는 None)"""
     if strategy not in _FN:
         raise ValueError("지원하지 않는 전략: %s" % strategy)
     size = int(size or config.CHUNK_SIZE_DEFAULT)
     size = max(config.CHUNK_SIZE_MIN, min(config.CHUNK_SIZE_MAX, size))
-    chunks = _FN[strategy](doc, size)
+    got = _FN[strategy](doc, size)
+    chunks, info = got if isinstance(got, tuple) else (got, None)
     for i, c in enumerate(chunks):             # 번호를 다시 매긴다
         c["index"] = i
-    return chunks
+    return chunks, info
+
+
+def chunk(doc, strategy, size=None):
+    return chunk_with_info(doc, strategy, size)[0]
 
 
 def summarize(chunks):

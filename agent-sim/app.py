@@ -16,13 +16,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from lab import (config, context_window, datafile, llm, mcp_client, orchestrator,      # noqa: E402
-                 registry, roles, runner, tools)
+                 registry, roles, runner, tools, weather)
 
 STATIC = os.path.join(config.ROOT, "static")
 CATALOG_PATH = os.path.join(config.ROOT, "mcp_catalog.json")
 LOCK = threading.Lock()
 CONTEXT_METER = context_window.Meter()
 MAX_BODY = 8 * 1024 * 1024            # 파일을 base64로 실어 보내므로 상한을 둔다
+
+# 도구 탭 대화 기록. 앞선 요청·도구 호출·결과(이전 내용 포함)가 남아 있어야
+# "취소"를 기존 도구로 되돌릴 수 있다. 메모 현황(context_item)은 남기지 않고 요청마다 새로 넣는다.
+# 메모리에만 두므로 앱을 다시 켜거나 [새 대화]를 누르면 비워진다.
+CHAT = {"items": [], "turns": 0}
+
+
+def reset_chat():
+    CHAT["items"], CHAT["turns"] = [], 0
+
+
+def per_request_context():
+    """요청마다 사용자 메시지 앞에 새로 넣는 항목: 오늘 날짜 · 현재 메모 전체."""
+    return [weather.date_context_item(), tools.context_item()]
 
 MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml"}
@@ -72,7 +86,9 @@ def state():
             "params": param_names(e),
             "source": e.get("source", ""),
         } for e in entries],
-        "context_window": CONTEXT_METER.prepare(runner.system_prompt(), registry.declarations(entries)),
+        "context_window": CONTEXT_METER.prepare(runner.system_prompt(), registry.declarations(entries),
+                                                CHAT["items"] + per_request_context()),
+        "chat_turns": CHAT["turns"],
         "prompt": runner.system_prompt(),
         "prompt_default": runner.DEFAULT_SYSTEM_PROMPT,
         "prompt_edited": os.path.exists(config.SYSTEM_PROMPT_PATH),
@@ -100,10 +116,15 @@ def handle_chat(payload):
     entries, _ = registry.build()
     if not entries:
         return {"ok": False, "message": "쓸 수 있는 도구가 없습니다."}
-    CONTEXT_METER.prepare(runner.system_prompt(), registry.declarations(entries))
+    # 현재 메모 전체를 요청마다 입력 메시지로 넣는다. 계기판에서는 Context로 잡힌다.
+    memo_context = per_request_context()
+    history = list(CHAT["items"])
+    CONTEXT_METER.prepare(runner.system_prompt(), registry.declarations(entries),
+                          history + memo_context)
     failed = True
     try:
-        out = runner.run(message, entries, trace=True, on_context=CONTEXT_METER.update)
+        out = runner.run(message, entries, trace=True, on_context=CONTEXT_METER.update,
+                         history=history, context=memo_context)
         failed = False
     except llm.QuotaExceeded:
         return {"ok": False, "message": "잠시 후 다시 시도해 주세요 (약 1분)."}
@@ -116,6 +137,11 @@ def handle_chat(payload):
         return {"ok": False, "message": "응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요."}
     finally:
         CONTEXT_METER.finish(failed=failed)
+    # 이번 턴까지의 대화를 기억한다. 지난 메모 현황은 빼서 기록이 메모 수만큼 불어나지 않게 한다.
+    # 바꾸기 전 내용은 도구 결과(이전 내용·지운 메모)에 남아 있다.
+    CHAT["items"] = [i for i in out.pop("items", []) if not tools.is_context_item(i)]
+    CHAT["turns"] += 1
+    out["chat_turns"] = CHAT["turns"]
     out["context_window"] = CONTEXT_METER.snapshot()
     out["ok"] = True
     out["notes"] = tools.read_notes()          # 도구가 바꾼 결과를 바로 보여준다
@@ -144,6 +170,12 @@ def route(path, lock=True):
 @route("/api/chat")
 def _chat(p):
     return handle_chat(p)
+
+
+@route("/api/chat/reset")
+def _chat_reset(_p):
+    reset_chat()
+    return {"ok": True}
 
 
 @route("/api/tool/description")
@@ -192,6 +224,7 @@ def _notes_reset(_p):
         count = tools.reset_notes()
     except (OSError, ValueError):
         return {"ok": False, "message": "초기화에 실패했습니다."}
+    reset_chat()                      # 메모가 통째로 바뀌었으니 지난 대화로 되돌리면 안 된다
     return {"ok": True, "count": count}
 
 

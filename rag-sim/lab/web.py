@@ -10,10 +10,11 @@ import os
 import re
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import answer as answer_mod
-from . import chunking, config, llm, parsing, store
+from . import chunking, config, hyde, keysent, llm, parsing, rerank, store
 
 # 파싱 결과와 청킹 결과는 서버 메모리에 보관한다. 서버를 종료하면 사라진다.
 # 적재한 데이터만 chroma_db에 남는다.
@@ -85,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
             body = f.read()
         self.send_response(200)
         self.send_header("Content-Type", "%s; charset=utf-8" % ctype)
+        # 화면 파일을 고친 뒤 새로고침하면 바로 반영되도록 캐시하지 않는다
+        self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -188,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         strategy = body.get("strategy", "fixed")
         size = body.get("size", config.CHUNK_SIZE_DEFAULT)
-        chunks = chunking.chunk(STATE["doc"], strategy, size)
+        chunks, info = chunking.chunk_with_info(STATE["doc"], strategy, size)
         STATE.update({"chunks": chunks, "strategy": strategy, "size": size})
         print("청킹 — %s / %d자 기준 / 청크 %d개"
               % (config.STRATEGIES[strategy], size, len(chunks)))
@@ -196,6 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                             "strategy_label": config.STRATEGIES[strategy],
                             "size": size,
                             "summary": chunking.summarize(chunks),
+                            "semantic": info,
                             "chunks": chunks})
 
     def _api_chunks(self):
@@ -228,8 +232,16 @@ class Handler(BaseHTTPRequestHandler):
                                          "size": STATE["size"],
                                          "summary": chunking.summarize(STATE["chunks"])},
                             "strategies": config.STRATEGIES,
+                            "rerankers": self._rerankers(),
                             "defaults": {"size": config.CHUNK_SIZE_DEFAULT,
                                          "k": config.TOP_K_DEFAULT}})
+
+    @staticmethod
+    def _rerankers():
+        """리랭커별 사용 가능 여부. Jev는 SDK와 키가 있어야 켜진다."""
+        jev_ok, jev_why = rerank.jev_status()
+        return [{"id": "decisions", "label": config.RERANKERS["decisions"], "ok": True, "why": None},
+                {"id": "jev", "label": config.RERANKERS["jev"], "ok": jev_ok, "why": jev_why}]
 
     def _api_vector(self):
         body = self._body()
@@ -243,22 +255,86 @@ class Handler(BaseHTTPRequestHandler):
         k = max(1, min(int(body.get("k", config.TOP_K_DEFAULT)), config.TOP_K_MAX))
         if not q:
             return _json(self, {"error": "질문을 입력하세요"}, 400)
+        # mode: None(벡터 검색만) / "hyde"(HyDE 비교) / "rerank"(리랭킹)
+        mode = body.get("mode") or ("hyde" if body.get("hyde") else None)
+        n = k
+        if mode == "rerank":
+            n = int(body.get("candidates") or config.RERANK_CANDIDATES_DEFAULT)
+            if n not in config.RERANK_CANDIDATES:
+                n = config.RERANK_CANDIDATES_DEFAULT
+            k = min(k, n)
         vec = llm.embed_one(q)
-        hits = store.query(vec, k)
+        hits = store.query(vec, n)
         print("검색 — %r → 1위 %s" % (q[:40], hits[0]["chunk_index"] if hits else "없음"))
 
-        out = {"query": q, "k": k, "hits": hits,
+        out = {"query": q, "k": k, "mode": mode, "hits": hits,
                "query_vector_head": [round(float(x), 4) for x in vec[:10]],
                "dim": len(vec)}
 
-        # 답변 생성은 선택 사항이다. 검색 결과를 먼저 확인한 뒤 켤 수 있다.
-        if body.get("answer"):
+        # 리랭킹: 벡터 검색 후보 n개를 Decisions API로 다시 정렬해 상위 k개를 근거로 쓴다
+        rr = None
+        if mode == "rerank":
+            engine = body.get("reranker") or "decisions"
+            if engine not in config.RERANKERS:
+                engine = "decisions"
+            ranked, latency, model = rerank.rerank(q, hits, engine)
+            pos = {(h["document"], h["chunk_index"]): h["rank"] for h in ranked}
+            for h in hits:                     # 왼쪽 후보 목록에 리랭킹 후 순위를 표시한다
+                h["rerank_rank"] = pos[(h["document"], h["chunk_index"])]
+            rr = {"hits": ranked[:k], "candidates": len(hits), "latency": latency,
+                  "engine": engine, "engine_label": config.RERANKERS[engine], "model": model,
+                  "refused": sum(1 for h in ranked if h["rerank_refused"])}
+            out["rerank"] = rr
+            print("   리랭킹(%s) — 후보 %d개 / %.2f초 → 1위 #%s (벡터 %s위)"
+                  % (engine, len(hits), latency, ranked[0]["chunk_index"] if ranked else "-",
+                     ranked[0]["vector_rank"] if ranked else "-"))
+
+        # HyDE: 가상 답변을 만들어 그 벡터로 한 번 더 검색한다
+        hy = None
+        if mode == "hyde":
             t0 = time.time()
-            got = answer_mod.answer(q, hits)
-            out["answer"] = {**got, "latency": round(time.time() - t0, 2),
-                             "model": config.GEN_MODEL}
-            print("   답변 생성 — %d자 프롬프트 / %.2f초"
-                  % (got["prompt_chars"], out["answer"]["latency"]))
+            hypo = hyde.hypothetical(q)
+            gen_latency = time.time() - t0
+            hvec = llm.embed_one(hypo)
+            hy = {"hypothetical": hypo, "hits": store.query(hvec, k),
+                  "query_vector_head": [round(float(x), 4) for x in hvec[:10]],
+                  "gen_latency": round(gen_latency, 2), "model": config.GEN_MODEL}
+            ids = lambda hs: {(h["document"], h["chunk_index"]) for h in hs}   # noqa: E731
+            hy["overlap"] = len(ids(hits) & ids(hy["hits"]))
+            out["hyde"] = hy
+            print("   HyDE — 가상 답변 %d자 / %.2f초 → 1위 %s / 기존과 겹침 %d/%d"
+                  % (len(hypo), gen_latency,
+                     hy["hits"][0]["chunk_index"] if hy["hits"] else "없음", hy["overlap"], k))
+
+        # 근거 청크마다 질문과 가장 가까운 문장을 찾는다. 양쪽 결과를 한 번에 임베딩한다.
+        # 실패해도 검색 결과는 돌려준다.
+        # 리랭킹 모드에서는 근거로 쓰는 상위 k개에만 표시한다.
+        out["key_error"] = None
+        targets = rr["hits"] if rr else hits + (hy["hits"] if hy else [])
+        try:
+            n_sent = keysent.annotate(targets, vec)
+            print("   핵심 문장 — 문장 %d개 임베딩" % n_sent)
+        except llm.LLMError as e:
+            out["key_error"] = "핵심 문장을 찾지 못했습니다 — %s" % e
+
+        # 답변 생성은 선택 사항이다. 검색 결과를 먼저 확인한 뒤 켤 수 있다.
+        # HyDE 비교 중이면 두 답변을 동시에 만든다.
+        if body.get("answer"):
+            def timed(hs):
+                t0 = time.time()
+                got = answer_mod.answer(q, hs)
+                return {**got, "latency": round(time.time() - t0, 2), "model": config.GEN_MODEL}
+
+            if rr:                             # 리랭킹 결과 상위 k개로만 답한다
+                got = rr["answer"] = timed(rr["hits"])
+            else:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    base_f = pool.submit(timed, hits)
+                    hyde_f = pool.submit(timed, hy["hits"]) if hy else None
+                    got = out["answer"] = base_f.result()
+                    if hyde_f:
+                        hy["answer"] = hyde_f.result()
+            print("   답변 생성 — %d자 프롬프트 / %.2f초" % (got["prompt_chars"], got["latency"]))
         return _json(self, out)
 
 

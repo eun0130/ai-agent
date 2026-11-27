@@ -19,7 +19,21 @@ DEFAULT_SYSTEM_PROMPT = """너는 사용자의 일을 도구로 처리하는 업
 - 쓸 수 있는 도구 중에 요청을 처리할 수 있는 것이 없으면, 다른 도구로 대신하거나
   지어내지 말고 지금은 할 수 없다고 짧게 답한다.
 - 도구가 돌려준 값에 있는 내용만으로 답한다.
-- 답변은 한국어로 간결하게 쓴다."""
+- 답변은 한국어로 간결하게 쓴다.
+- 메모는 항상 최신 내용으로 유지한다.
+  - 이미 있는 메모의 주제에 대한 새 정보는 새 메모로 쌓지 말고 그 메모를 고친다.
+  - 고치기 전에 그 메모의 현재 내용을 먼저 찾아 본다. 고치는 도구는 내용 전체를 바꾸므로,
+    바뀐 부분만 새 값으로 고치고 여전히 맞는 나머지 내용은 그대로 살려 전체를 넘긴다.
+  - 서로 어긋나는 내용이 있으면 사용자가 방금 알려 준 내용을 최신으로 본다.
+- 사용자가 "취소"·"되돌려"·"원래대로" 등을 말하면, 되돌리는 도구가 따로 없어도 거절하지 말고
+  이 대화 기록에 남은 도구 결과를 보고 기존 도구로 직전 변경을 원래대로 되돌린다.
+  - "취소"는 직전 변경을 되돌리라는 뜻이다. 메모 내용 속의 무언가(한도·일정 등)를 없애라는 뜻으로 해석하지 않는다.
+  - 수정했던 것 → 고치는 도구의 text에 그 도구 결과의 '이전 내용' 값을 한 글자도 바꾸지 않고 그대로 넣는다.
+    새 문장을 지어내거나 고쳐 쓰지 않는다.
+  - 삭제했던 것 → 저장 도구로 지운 메모를 "제목\\n내용" (첫 줄 제목, 다음 줄부터 내용)으로 다시 저장한다.
+  - 새로 저장했던 것 → 삭제 도구에 그 메모의 제목을 정확히 넣어 그 메모만 지운다.
+  - 직전 요청에서 여러 개를 바꿨다면 모두 거꾸로 되돌린다. 무엇을 되돌렸는지 항목별로 보고한다.
+  - 이 대화에서 바꾼 기록이 없으면 되돌릴 것이 없다고 짧게 답한다."""
 
 
 def system_prompt():
@@ -50,11 +64,14 @@ def _short(value, limit=2000):
 
 
 def run(message, entries, prompt=None, web_search=False, max_steps=None, history=None,
-        should_stop=None, trace=False, on_context=None):
+        should_stop=None, trace=False, on_context=None, context=None):
     """한 요청을 끝까지 처리한다.
 
     history를 주지 않으면 이전 대화를 넘기지 않는다 (기본).
     후속 질의만 history를 넘겨 앞선 대화를 이어받는다.
+
+    context는 사용자 메시지 앞에 넣을 입력 항목 목록이다 (예: 현재 메모 전체).
+    Instructions가 아니라 입력 메시지로 들어가므로 계기판에서는 Context로 잡힌다.
 
     should_stop을 주면 매 단계와 도구 호출 직전에 확인하고, 참이면 거기서 멈춘다.
     **이미 시작된 호출을 중간에 끊지는 못한다.** 파이썬에서 진행 중인 작업을 강제로
@@ -71,6 +88,7 @@ def run(message, entries, prompt=None, web_search=False, max_steps=None, history
     decls = registry.declarations(entries)
 
     items = list(history or [])
+    items.extend(context or [])
     items.append({"role": "user", "content": message})
     calls_log, searches = [], []
     tokens, answer, used = 0, "", 0

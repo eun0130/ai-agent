@@ -27,7 +27,9 @@ $env:AGENT_LAB_NO_BROWSER = "1"; python app.py   # 브라우저 자동 열기 �
 - `/api/research`는 연구가 끝날 때까지(수 분) 락을 쥔다. 그래서 진행 중에도 받아야 하는 경로는 락 밖에 둔다: GET `/api/research/progress`, `/api/context`, `/api/agents`, POST `@route(..., lock=False)`인 `/api/research/stop`. 새 엔드포인트가 장기 작업 중에 응답해야 한다면 같은 방식으로 락을 피해야 한다.
 
 ### 도구 흐름 (도구 탭)
-`lab/registry.py`가 내장 도구(`lab/tools.py`의 메모 도구 3개)와 MCP 도구(`lab/mcp_client.py`)를 같은 형태의 항목 `{name, description, parameters, source, call}`으로 합친다 → `lab/runner.py`의 루프가 `lab/llm.py`로 모델을 부르고, **모델은 호출할 도구만 결정하고 실행은 runner가 한다.** 이름이 겹치면 먼저 등록된 쪽(내장)이 남는다.
+`lab/registry.py`가 내장 도구(`lab/tools.py`의 메모 도구 4개: 검색·저장·삭제·수정 + `lab/weather.py`의 `get_weather`: Open-Meteo 날씨 조회)와 MCP 도구(`lab/mcp_client.py`)를 같은 형태의 항목 `{name, description, parameters, source, call}`으로 합친다 → `lab/runner.py`의 루프가 `lab/llm.py`로 모델을 부르고, **모델은 호출할 도구만 결정하고 실행은 runner가 한다.** 이름이 겹치면 먼저 등록된 쪽(내장)이 남는다.
+도구 탭 대화(`app.handle_chat`)는 요청마다 오늘 날짜(`weather.date_context_item()`, 상대 날짜 해석용)와 현재 메모 전체(`tools.context_item()`)를 `developer` 입력 메시지로 사용자 메시지 앞에 넣는다(`app.per_request_context()` → `runner.run(context=...)`). 계기판에서는 Context로 잡힌다. 연구원 쪽 실행에는 넣지 않는다.
+도구 탭 대화는 `app.CHAT`에 턴 간 기록(메모 현황 항목은 제외)을 메모리로만 유지한다. "취소"는 전용 도구 없이 이 기록 속 도구 결과(`memo_tool_4`의 '이전 내용', `memo_tool_3`의 '지운 메모')를 보고 기존 도구로 되돌리며, 그 규칙은 시스템 프롬프트에 있다. `/api/chat/reset`·메모 초기화·앱 재시작 시 기록이 비워진다.
 
 ### 화면에서 고치는 값 (`state/`, gitignore됨)
 도구 설명문 덮어쓰기(`tool_overrides.json`), 시스템 프롬프트(`system_prompt.txt`), 메모 데이터 경로(`data_path.txt`)는 코드 기본값 위에 런타임에 덮인다. 코드의 기본값을 바꿔도 `state/`에 덮어쓴 값이 있으면 화면에는 그 값이 보인다.
